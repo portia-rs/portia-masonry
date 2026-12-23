@@ -33,3 +33,7 @@ test = true
 [[example]]
 name = "crud_saved"
 test = true
+
+[[example]]
+name = "timer"
+test = true
