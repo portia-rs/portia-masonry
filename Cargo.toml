@@ -37,3 +37,8 @@ test = true
 [[example]]
 name = "timer"
 test = true
+
+[[example]]
+name = "cells"
+path = "examples/cells/main.rs"
+test = true
