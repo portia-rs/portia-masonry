@@ -1,0 +1,16 @@
+[package]
+name = "portia-masonry"
+description = "A GUI toolkit with Masonry's widgets and Portia's reactive engine."
+authors = ["Zefira Shannon"]
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+# The renderer `masonry_winit` uses by default, which it doesn't re-export.
+imaging_vello = "0.0.3"
+masonry = "0.5.0"
+masonry_winit = "0.5.0"
+portia = { version = "0.0.1", features = ["derive"] }
+
+[dev-dependencies]
+masonry_testing = "0.5.0"
