@@ -165,11 +165,24 @@ impl<'a> View<'a> {
         text: Cell<String>,
         edit: Input<String>,
     ) -> NewWidget<TextInput> {
-        let area = NewWidget::new(TextArea::new_editable(self.sample(text))).with_tag(tag);
-        self.route(&area, edit, |action| match action {
+        self.text_field_with(tag, text, edit, |action| match action {
             TextAction::Changed(text) => Some(text),
             _ => None,
-        });
+        })
+    }
+
+    /// A field that shows `text`, and sends what `event` makes of each of its
+    /// actions to `input`. Besides edits, those are the Enter and Escape
+    /// keys.
+    pub fn text_field_with<A: 'static>(
+        &mut self,
+        tag: WidgetTag<TextArea<true>>,
+        text: Cell<String>,
+        input: Input<A>,
+        event: impl Fn(TextAction) -> Option<A> + 'static,
+    ) -> NewWidget<TextInput> {
+        let area = NewWidget::new(TextArea::new_editable(self.sample(text))).with_tag(tag);
+        self.route(&area, input, event);
         self.show_in(tag, text, |area, text| {
             // The field being typed in shows this text already, and setting
             // it again would move the cursor to the end.

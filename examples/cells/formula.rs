@@ -14,6 +14,7 @@ pub struct CellId {
 
 impl CellId {
     /// Reads a name such as `A1`, in either case.
+    #[cfg(test)]
     pub fn parse(name: &str) -> Option<CellId> {
         let mut parser = Parser { rest: name };
         let id = parser.cell().ok()?;

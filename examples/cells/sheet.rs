@@ -44,19 +44,6 @@ impl Size {
 }
 
 #[derive(Clone, Copy, Trace)]
-pub struct Inputs {
-    /// A cell, and the whole text someone has typed in it. A cell outside
-    /// the sheet is ignored.
-    pub edit: Input<(CellId, String)>,
-}
-
-#[derive(Clone, Trace)]
-pub struct Outputs {
-    /// In the order [`Size::index`] gives.
-    pub cells: Vec<SheetCell>,
-}
-
-#[derive(Clone, Copy, Trace)]
 pub struct SheetCell {
     /// What was typed.
     pub text: Cell<String>,
@@ -64,8 +51,10 @@ pub struct SheetCell {
     pub value: Cell<Value>,
 }
 
-pub fn sheet(b: &mut Portable, size: Size) -> (Inputs, Outputs) {
-    let (edit, edit_in) = b.input::<(CellId, String)>();
+/// The sheet's cells, in the order [`Size::index`] gives. An edit is a cell,
+/// and the whole text someone has typed in it. One outside the sheet is
+/// ignored.
+pub fn sheet(b: &mut Portable, size: Size, edit: Stream<(CellId, String)>) -> Vec<SheetCell> {
     let (formulas, formulas_loop) = b.state_loop::<Formulas>();
     let edits = edit
         .snapshot(formulas, |(id, text), formulas: &Formulas| {
@@ -104,8 +93,8 @@ pub fn sheet(b: &mut Portable, size: Size) -> (Inputs, Outputs) {
         let text = edits
             .filter_map(move |edit| (edit.index == index).then(|| edit.text.clone()))
             .hold(b, String::new());
-        // `grid` needs no `depends`, since every value is an output and so
-        // lives as long as the graph.
+        // `grid` needs no `depends`, since the app returns every value from
+        // its build, and so they live as long as the graph.
         let grid = grid.clone();
         let wired = rewire
             .filter_map(move |rewire| rewire.get(&index).cloned())
@@ -121,7 +110,7 @@ pub fn sheet(b: &mut Portable, size: Size) -> (Inputs, Outputs) {
         let value = values[index];
         cells.push(SheetCell { text, value });
     }
-    (Inputs { edit: edit_in }, Outputs { cells })
+    cells
 }
 
 // --- Finding loops, before Portia would.
@@ -325,8 +314,8 @@ mod tests {
     struct Sheet {
         runtime: Runtime,
         size: Size,
-        inputs: Inputs,
-        outputs: Outputs,
+        edit: Input<(CellId, String)>,
+        cells: Vec<SheetCell>,
     }
 
     impl Sheet {
@@ -334,23 +323,26 @@ mod tests {
             let size = Size { columns, rows };
             let mut runtime = Runtime::local();
             runtime.set_collect_after_every_unit(columns * rows < 100);
-            let (inputs, outputs) = runtime.build(|b| sheet(&mut b.portable(), size));
+            let (edit, cells) = runtime.build(|b| {
+                let (edit, edit_in) = b.input();
+                (edit_in, sheet(&mut b.portable(), size, edit))
+            });
             Sheet {
                 runtime,
                 size,
-                inputs,
-                outputs,
+                edit,
+                cells,
             }
         }
 
         fn set(&mut self, name: &str, text: &str) {
             let id = CellId::parse(name).unwrap();
-            self.runtime.send(self.inputs.edit, (id, text.to_owned()));
+            self.runtime.send(self.edit, (id, text.to_owned()));
         }
 
         fn cell(&self, name: &str) -> SheetCell {
             let id = CellId::parse(name).unwrap();
-            self.outputs.cells[self.size.index(id).unwrap()]
+            self.cells[self.size.index(id).unwrap()]
         }
 
         /// What the cell shows.
@@ -645,11 +637,11 @@ mod tests {
                 if let Some(cell) = size.index(id) {
                     oracle.contents[cell] = Content::parse(&text);
                 }
-                sheet.runtime.send(sheet.inputs.edit, (id, text));
+                sheet.runtime.send(sheet.edit, (id, text));
 
                 let expected = oracle.values();
                 for (cell, expected) in expected.iter().enumerate() {
-                    let shown = sheet.runtime.sample(sheet.outputs.cells[cell].value);
+                    let shown = sheet.runtime.sample(sheet.cells[cell].value);
                     assert!(
                         agree(shown, expected),
                         "seed {seed}: cell {cell} is {shown:?}, not {expected:?}, after {history:#?}"
