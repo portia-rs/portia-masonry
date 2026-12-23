@@ -14,3 +14,16 @@ portia = { version = "0.0.1", features = ["derive"] }
 
 [dev-dependencies]
 masonry_testing = "0.5.0"
+
+# `cargo test` only builds examples unless they opt in.
+[[example]]
+name = "counter"
+test = true
+
+[[example]]
+name = "temperature_converter"
+test = true
+
+[[example]]
+name = "crud"
+test = true
