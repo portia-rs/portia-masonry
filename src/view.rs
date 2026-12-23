@@ -4,11 +4,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use masonry::app::RenderRoot;
-use masonry::core::{ErasedAction, FromDynWidget, NewWidget, Widget, WidgetId, WidgetTag};
+use masonry::core::{
+    ErasedAction, FromDynWidget, NewWidget, Widget, WidgetId, WidgetMut, WidgetTag,
+};
 use masonry::widgets::{Button, ButtonPress, Label, TextAction, TextArea, TextInput};
 use portia::{Cell, CellRef, Input, Io, Listener, RemoteIo, Runtime};
 
-use crate::app::{Stale, Update};
+use crate::app::{Change, Stale, Update};
 
 type Route = Rc<dyn Fn(&mut Runtime, ErasedAction)>;
 
@@ -42,21 +44,58 @@ impl<'a> View<'a> {
         self.runtime.sample(cell)
     }
 
-    /// Runs `update` with the cell's value whenever it has stepped.
+    /// Runs `update` on the widget tagged `tag`, with the cell's value,
+    /// whenever it has stepped.
     ///
     /// It doesn't run for the value the cell has now, which
     /// [`sample`](View::sample) gives. If the cell steps several times before
     /// the widgets are next updated, `update` runs once, with the last value.
-    /// Updates that are due together run in the order they were shown.
+    /// Updates that are due together run in the order they were shown, and
+    /// the window is laid out once after them all.
+    ///
+    /// The widget must be in the tree by the time the cell steps, and still
+    /// be there whenever it does.
+    pub fn show_in<W: Widget + FromDynWidget, C: CellRef>(
+        &mut self,
+        tag: WidgetTag<W>,
+        cell: C,
+        update: impl Fn(&mut WidgetMut<'_, W>, &C::Value) + Send + Sync + 'static,
+    ) where
+        C::Value: Clone + Send,
+    {
+        let update = Arc::new(update);
+        let make_change = move |runtime: &Runtime, root: &RenderRoot| {
+            let Some(widget) = root.get_widget_with_tag(tag) else {
+                panic!("there's no widget with the tag '{tag}' to show a cell in");
+            };
+            let (update, value) = (update.clone(), runtime.sample(cell).clone());
+            Change {
+                widget: widget.id(),
+                change: Box::new(move |mut widget| update(&mut widget.downcast(), &value)),
+            }
+        };
+        self.update_with(cell, Update::Widget(Box::new(make_change)));
+    }
+
+    /// [`show_in`](View::show_in) for an update that needs more than one
+    /// widget, such as adding and removing a list's rows.
+    ///
+    /// The window is laid out after each of these, so where there are a lot,
+    /// `show_in` is much quicker.
     pub fn show<C: CellRef>(
         &mut self,
         cell: C,
         mut update: impl FnMut(&mut RenderRoot, &C::Value) + 'static,
     ) {
+        let update = move |runtime: &Runtime, root: &mut RenderRoot| {
+            update(root, runtime.sample(cell));
+        };
+        self.update_with(cell, Update::Tree(Box::new(update)));
+    }
+
+    fn update_with<C: CellRef>(&mut self, cell: C, update: Update) {
         let index = self.updates.len();
-        self.updates.push(Box::new(move |runtime, root| {
-            update(root, runtime.sample(cell))
-        }));
+        self.updates.push(update);
         let stale = self.stale.clone();
         let listener = self.runtime.listen_steps(cell, move |_: &C::Value| {
             stale.borrow_mut().insert(index);
@@ -94,13 +133,14 @@ impl<'a> View<'a> {
         &mut self,
         tag: WidgetTag<Label>,
         cell: C,
-        text: impl Fn(&C::Value) -> String + 'static,
-    ) -> NewWidget<Label> {
+        text: impl Fn(&C::Value) -> String + Send + Sync + 'static,
+    ) -> NewWidget<Label>
+    where
+        C::Value: Clone + Send,
+    {
         let label = NewWidget::new(Label::new(text(self.sample(cell)))).with_tag(tag);
-        self.show(cell, move |root, value| {
-            root.edit_widget_with_tag(tag, |mut label| {
-                Label::set_text(&mut label, text(value));
-            });
+        self.show_in(tag, cell, move |label, value| {
+            Label::set_text(label, text(value));
         });
         label
     }
@@ -130,14 +170,12 @@ impl<'a> View<'a> {
             TextAction::Changed(text) => Some(text),
             _ => None,
         });
-        self.show(text, move |root, text| {
-            root.edit_widget_with_tag(tag, |mut area| {
-                // The field being typed in shows this text already, and
-                // setting it again would move the cursor to the end.
-                if area.widget.text() != text.as_str() {
-                    TextArea::reset_text(&mut area, text);
-                }
-            });
+        self.show_in(tag, text, |area, text| {
+            // The field being typed in shows this text already, and setting
+            // it again would move the cursor to the end.
+            if area.widget.text() != text.as_str() {
+                TextArea::reset_text(area, text);
+            }
         });
         NewWidget::new(TextInput::from_text_area(area))
     }
@@ -149,8 +187,8 @@ impl<'a> View<'a> {
         widget: NewWidget<W>,
         enabled: Cell<bool>,
     ) -> NewWidget<W> {
-        self.show(enabled, move |root, enabled| {
-            root.edit_widget_with_tag(tag, |mut widget| widget.ctx.set_disabled(!enabled));
+        self.show_in(tag, enabled, |widget, enabled| {
+            widget.ctx.set_disabled(!enabled);
         });
         widget.with_tag(tag).disabled(!*self.sample(enabled))
     }

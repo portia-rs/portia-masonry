@@ -5,13 +5,41 @@ use std::rc::Rc;
 use std::task::Waker;
 
 use masonry::app::RenderRoot;
-use masonry::core::{ErasedAction, NewWidget, Widget, WidgetId};
+use masonry::core::{ErasedAction, NewWidget, Widget, WidgetId, WidgetMut};
 use portia::{Listener, Runtime};
 
 use crate::{Routes, View};
 
 /// Brings the widgets up to date with one cell.
-pub(crate) type Update = Box<dyn FnMut(&Runtime, &mut RenderRoot)>;
+pub(crate) enum Update {
+    /// Changes whatever it likes, and Masonry lays everything out after it.
+    Tree(TreeUpdate),
+    /// Makes a change to one widget, which can wait to be laid out with
+    /// others.
+    Widget(WidgetUpdate),
+}
+
+type TreeUpdate = Box<dyn FnMut(&Runtime, &mut RenderRoot)>;
+type WidgetUpdate = Box<dyn FnMut(&Runtime, &RenderRoot) -> Change>;
+
+pub(crate) struct Change {
+    pub(crate) widget: WidgetId,
+    pub(crate) change: WidgetChange,
+}
+
+type WidgetChange = Box<dyn FnOnce(WidgetMut<'_, dyn Widget>) + Send>;
+
+/// Makes the changes in order, with one layout after them all.
+fn make_changes(root: &mut RenderRoot, changes: &mut Vec<Change>) {
+    if changes.is_empty() {
+        return;
+    }
+    root.edit_main_subwindow(|mut main| {
+        for Change { widget, change } in changes.drain(..) {
+            main.ctx.mutate_later(widget, change);
+        }
+    });
+}
 
 /// The updates whose cells have stepped since they last ran, by index.
 pub(crate) type Stale = Rc<RefCell<BTreeSet<usize>>>;
@@ -65,9 +93,17 @@ impl App {
     pub fn settle(&mut self, root: &mut RenderRoot) {
         self.runtime.pump();
         let stale = mem::take(&mut *self.stale.borrow_mut());
+        let mut changes = Vec::new();
         for index in stale {
-            self.updates[index](&self.runtime, root);
+            match &mut self.updates[index] {
+                Update::Widget(update) => changes.push(update(&self.runtime, root)),
+                Update::Tree(update) => {
+                    make_changes(root, &mut changes);
+                    update(&self.runtime, root);
+                }
+            }
         }
+        make_changes(root, &mut changes);
     }
 
     /// Sets what to wake when a call through an I/O handle is waiting for

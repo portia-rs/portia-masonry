@@ -134,10 +134,8 @@ const LONGEST: Duration = Duration::from_secs(30);
 
 fn view(view: &mut View, inputs: Inputs, outputs: Outputs) -> NewWidget<Flex> {
     let progress = ProgressBar::new(Some(*view.sample(outputs.progress)));
-    view.show(outputs.progress, |root, progress| {
-        root.edit_widget_with_tag(PROGRESS, |mut bar| {
-            ProgressBar::set_progress(&mut bar, Some(*progress));
-        });
+    view.show_in(PROGRESS, outputs.progress, |bar, progress| {
+        ProgressBar::set_progress(bar, Some(*progress));
     });
 
     let elapsed = view.label(ELAPSED, outputs.elapsed, seconds);
@@ -146,10 +144,8 @@ fn view(view: &mut View, inputs: Inputs, outputs: Outputs) -> NewWidget<Flex> {
     view.route(&slider, inputs.duration, |SliderMoved { value }| {
         Some(Duration::from_secs_f64(value))
     });
-    view.show(outputs.duration, |root, duration| {
-        root.edit_widget_with_tag(DURATION, |mut slider| {
-            Slider::set_value(&mut slider, duration.as_secs_f64());
-        });
+    view.show_in(DURATION, outputs.duration, |slider, duration| {
+        Slider::set_value(slider, duration.as_secs_f64());
     });
 
     NewWidget::new(

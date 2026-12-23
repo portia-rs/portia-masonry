@@ -9,8 +9,8 @@ use std::thread;
 
 use masonry::core::{NewWidget, PointerButton, WidgetTag};
 use masonry::theme::default_property_set;
-use masonry::widgets::{Button, Flex};
-use masonry_testing::TestHarness;
+use masonry::widgets::{Button, Flex, Label};
+use masonry_testing::{Record, Recorder, Recording, TestHarness};
 use portia::*;
 use portia_masonry::{App, Routes, View};
 
@@ -190,6 +190,59 @@ fn the_runtime_comes_back_with_the_graph_as_it_was_left() {
     runtime.send(input, 2);
     assert_eq!(*runtime.sample(number), 2);
     assert_eq!(*shown.borrow(), [1]);
+}
+
+const LABELS: [WidgetTag<Label>; 3] = [
+    WidgetTag::named("first"),
+    WidgetTag::named("second"),
+    WidgetTag::named("third"),
+];
+const RECORDER: WidgetTag<Recorder<Flex>> = WidgetTag::named("recorder");
+
+#[test]
+fn labels_that_change_together_are_laid_out_once() {
+    let (runtime, input, number) = latest();
+    let io = runtime.io();
+    let mut host = Host::new(runtime, |view| {
+        let mut row = Flex::row();
+        for tag in LABELS {
+            row = row.with_fixed(view.label(tag, number, |n| n.to_string()));
+        }
+        let row = NewWidget::new(Recorder::new(row, &Recording::default())).with_tag(RECORDER);
+        NewWidget::new(Flex::row().with_fixed(row))
+    });
+    host.harness.flush_records_of(RECORDER);
+    io.send(input, 12345).unwrap();
+    host.settle();
+    for tag in LABELS {
+        assert_eq!(&**host.harness.get_widget(tag).text(), "12345");
+    }
+    let records = host.harness.take_records_of(RECORDER);
+    let layouts = records.iter().filter(|r| matches!(r, Record::Layout(_)));
+    assert_eq!(layouts.count(), 1);
+}
+
+#[test]
+fn updates_to_the_tree_keep_their_place_among_updates_to_widgets() {
+    let (runtime, input, number) = latest();
+    let io = runtime.io();
+    let [label, ..] = LABELS;
+    let seen = Rc::new(RefCell::new(String::new()));
+    let log = seen.clone();
+    let mut host = Host::new(runtime, |view| {
+        let widget = view.label(label, number, |n| format!("{n} first"));
+        view.show(number, move |root, _| {
+            *log.borrow_mut() = root.get_widget_with_tag(label).unwrap().text().to_string();
+        });
+        view.show_in(label, number, |label, n| {
+            Label::set_text(label, format!("{n} last"));
+        });
+        NewWidget::new(Flex::row().with_fixed(widget))
+    });
+    io.send(input, 1).unwrap();
+    host.settle();
+    assert_eq!(*seen.borrow(), "1 first");
+    assert_eq!(&**host.harness.get_widget(label).text(), "1 last");
 }
 
 const BUTTON: WidgetTag<Button> = WidgetTag::named("button");
