@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use masonry::app::RenderRoot;
 use masonry::core::{ErasedAction, FromDynWidget, NewWidget, Widget, WidgetId, WidgetTag};
-use masonry::widgets::{Button, ButtonPress, TextAction, TextArea, TextInput};
+use masonry::widgets::{Button, ButtonPress, Label, TextAction, TextArea, TextInput};
 use portia::{Cell, CellRef, Input, Io, Listener, RemoteIo, Runtime};
 
 use crate::app::{Stale, Update};
@@ -87,6 +87,22 @@ impl<'a> View<'a> {
     /// A handle for I/O code on any thread.
     pub fn remote_io(&self) -> RemoteIo {
         self.runtime.remote_io()
+    }
+
+    /// A label that shows `cell`, as the text that `text` makes of it.
+    pub fn label<C: CellRef>(
+        &mut self,
+        tag: WidgetTag<Label>,
+        cell: C,
+        text: impl Fn(&C::Value) -> String + 'static,
+    ) -> NewWidget<Label> {
+        let label = NewWidget::new(Label::new(text(self.sample(cell)))).with_tag(tag);
+        self.show(cell, move |root, value| {
+            root.edit_widget_with_tag(tag, |mut label| {
+                Label::set_text(&mut label, text(value));
+            });
+        });
+        label
     }
 
     /// A button that sends to `press` when it's pressed.

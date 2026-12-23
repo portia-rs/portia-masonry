@@ -152,18 +152,13 @@ fn view(
     crud: (crud::Inputs, crud::Outputs),
     status: Cell<Status>,
 ) -> NewWidget<Flex> {
-    view.show(status, |root, status| {
-        root.edit_widget_with_tag(STATUS, |mut label| {
-            Label::set_text(&mut label, status_text(status));
-        });
-    });
-    let label = Label::new(status_text(view.sample(status)));
+    let label = view.label(STATUS, status, status_text);
     let crud = crud::view(view, crud.0, crud.1);
     NewWidget::new(
         Flex::column()
             .cross_axis_alignment(CrossAxisAlignment::Start)
             .with(crud, 1.0)
-            .with_fixed(NewWidget::new(label).with_tag(STATUS)),
+            .with_fixed(label),
     )
 }
 

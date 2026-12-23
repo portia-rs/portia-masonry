@@ -7,12 +7,12 @@
 //!
 //! ```no_run
 //! use masonry::core::{NewWidget, WidgetTag};
-//! use masonry::widgets::{Flex, Label};
+//! use masonry::widgets::{Button, Flex, Label};
 //! use masonry_winit::winit::window::Window;
 //! use portia::*;
 //!
 //! const COUNT: WidgetTag<Label> = WidgetTag::named("count");
-//! const PRESS: WidgetTag<masonry::widgets::Button> = WidgetTag::named("press");
+//! const PRESS: WidgetTag<Button> = WidgetTag::named("press");
 //!
 //! portia_masonry::run(
 //!     Window::default_attributes().with_title("Counter"),
@@ -21,18 +21,9 @@
 //!         (press_in, press.accumulate(b, 0, |(), n: &i32| n + 1))
 //!     },
 //!     |view, press, count| {
-//!         view.show(count, |root, n| {
-//!             root.edit_widget_with_tag(COUNT, |mut label| {
-//!                 Label::set_text(&mut label, n.to_string());
-//!             });
-//!         });
-//!         let label = Label::new(view.sample(count).to_string());
+//!         let label = view.label(COUNT, count, |n| n.to_string());
 //!         let button = view.button(PRESS, "Count", press);
-//!         NewWidget::new(
-//!             Flex::row()
-//!                 .with_fixed(NewWidget::new(label).with_tag(COUNT))
-//!                 .with_fixed(button),
-//!         )
+//!         NewWidget::new(Flex::row().with_fixed(label).with_fixed(button))
 //!     },
 //! )
 //! .unwrap();

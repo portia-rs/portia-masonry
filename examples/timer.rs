@@ -140,13 +140,7 @@ fn view(view: &mut View, inputs: Inputs, outputs: Outputs) -> NewWidget<Flex> {
         });
     });
 
-    let elapsed = Label::new(seconds(view.sample(outputs.elapsed)));
-    view.show(outputs.elapsed, |root, elapsed| {
-        root.edit_widget_with_tag(ELAPSED, |mut label| {
-            Label::set_text(&mut label, seconds(elapsed));
-        });
-    });
-
+    let elapsed = view.label(ELAPSED, outputs.elapsed, seconds);
     let duration = view.sample(outputs.duration).as_secs_f64();
     let slider = NewWidget::new(Slider::new(0.0, LONGEST.as_secs_f64(), duration));
     view.route(&slider, inputs.duration, |SliderMoved { value }| {
@@ -165,7 +159,7 @@ fn view(view: &mut View, inputs: Inputs, outputs: Outputs) -> NewWidget<Flex> {
                 "Elapsed:",
                 NewWidget::new(progress).with_tag(PROGRESS).erased(),
             ))
-            .with_fixed(NewWidget::new(elapsed).with_tag(ELAPSED))
+            .with_fixed(elapsed)
             .with_fixed(labelled("Duration:", slider.with_tag(DURATION).erased()))
             .with_fixed(view.button(RESET, "Reset", inputs.reset)),
     )

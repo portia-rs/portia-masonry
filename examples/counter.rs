@@ -35,18 +35,9 @@ const COUNT: WidgetTag<Label> = WidgetTag::named("count");
 const PRESS: WidgetTag<Button> = WidgetTag::named("press");
 
 fn view(view: &mut View, inputs: Inputs, outputs: Outputs) -> NewWidget<Flex> {
-    let label = Label::new(view.sample(outputs.count).to_string());
-    view.show(outputs.count, |root, count| {
-        root.edit_widget_with_tag(COUNT, |mut label| {
-            Label::set_text(&mut label, count.to_string());
-        });
-    });
+    let label = view.label(COUNT, outputs.count, |count| count.to_string());
     let button = view.button(PRESS, "Count", inputs.press);
-    NewWidget::new(
-        Flex::row()
-            .with_fixed(NewWidget::new(label).with_tag(COUNT))
-            .with_fixed(button),
-    )
+    NewWidget::new(Flex::row().with_fixed(label).with_fixed(button))
 }
 
 fn main() {
