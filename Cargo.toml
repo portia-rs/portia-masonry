@@ -42,3 +42,8 @@ test = true
 name = "cells"
 path = "examples/cells/main.rs"
 test = true
+
+[[example]]
+name = "circle_drawer"
+path = "examples/circle_drawer/main.rs"
+test = true
