@@ -47,3 +47,7 @@ test = true
 name = "circle_drawer"
 path = "examples/circle_drawer/main.rs"
 test = true
+
+[[example]]
+name = "flight_booker"
+test = true
