@@ -49,5 +49,5 @@ mod view;
 mod window;
 
 pub use app::App;
-pub use view::{Routes, View};
+pub use view::{RouteGroup, Routes, View};
 pub use window::{run, run_with};

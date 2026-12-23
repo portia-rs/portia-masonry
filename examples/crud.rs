@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use masonry::core::{CollectionWidget, NewWidget, WidgetId, WidgetMut, WidgetTag};
+use masonry::core::{CollectionWidget, NewWidget, WidgetMut, WidgetTag};
 use masonry::dpi::LogicalSize;
 use masonry::properties::types::CrossAxisAlignment;
 use masonry::widgets::{
@@ -12,7 +12,7 @@ use masonry::widgets::{
 };
 use masonry_winit::winit::window::Window;
 use portia::*;
-use portia_masonry::{Routes, View};
+use portia_masonry::{RouteGroup, Routes, View};
 
 // --- The graph, with no GUI.
 
@@ -295,27 +295,23 @@ struct Rows {
 struct Row {
     person: PersonId,
     text: String,
-    widget: WidgetId,
+    _routes: RouteGroup,
 }
 
 impl Rows {
     /// Makes the row for `person`, to go in the list at `index`.
     fn add(&mut self, index: usize, person: PersonId, text: &str) -> NewWidget<Checkbox> {
         let row = NewWidget::new(Checkbox::new(false, text));
-        let widget = row.id();
-        self.routes
-            .add(&row, self.select, move |CheckboxToggled(on)| {
-                Some(on.then_some(person))
-            });
-        let text = text.to_owned();
-        self.shown.insert(
-            index,
-            Row {
-                person,
-                text,
-                widget,
-            },
-        );
+        let mut routes = self.routes.group();
+        routes.add(&row, self.select, move |CheckboxToggled(on)| {
+            Some(on.then_some(person))
+        });
+        let shown = Row {
+            person,
+            text: text.to_owned(),
+            _routes: routes,
+        };
+        self.shown.insert(index, shown);
         row
     }
 
@@ -325,8 +321,7 @@ impl Rows {
     fn update(&mut self, list: &mut WidgetMut<'_, Flex>, visible: &Visible) {
         for index in (0..self.shown.len()).rev() {
             if !shows(visible, self.shown[index].person) {
-                let row = self.shown.remove(index);
-                self.routes.remove(row.widget);
+                self.shown.remove(index);
                 Flex::remove(list, index);
             }
         }

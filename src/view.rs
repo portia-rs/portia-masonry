@@ -113,7 +113,8 @@ impl<'a> View<'a> {
         self.routes.add(widget, input, event);
     }
 
-    /// The routes, for an update that adds and removes widgets.
+    /// The routes, for an update that adds and removes widgets. Each lot that
+    /// comes and goes together takes a [`group`](Routes::group).
     pub fn routes(&self) -> Routes {
         self.routes.clone()
     }
@@ -231,12 +232,46 @@ impl Routes {
         self.0.borrow_mut().insert(widget.id(), route);
     }
 
-    /// Forgets a widget that has left the tree.
-    pub fn remove(&self, widget: WidgetId) {
-        self.0.borrow_mut().remove(&widget);
+    /// An empty group, for widgets that will leave the tree together.
+    pub fn group(&self) -> RouteGroup {
+        RouteGroup {
+            routes: self.clone(),
+            widgets: Vec::new(),
+        }
     }
 
     pub(crate) fn get(&self, widget: WidgetId) -> Option<Route> {
         self.0.borrow().get(&widget).cloned()
+    }
+}
+
+/// Routes for widgets that come and go together, such as a list's row or a
+/// popup. Dropping the group removes them, so keep it for as long as the
+/// widgets are in the tree.
+#[must_use = "dropping a group removes its routes"]
+pub struct RouteGroup {
+    routes: Routes,
+    widgets: Vec<WidgetId>,
+}
+
+impl RouteGroup {
+    /// Adds a route to the group, as [`Routes::add`] does.
+    pub fn add<W: Widget, A: 'static>(
+        &mut self,
+        widget: &NewWidget<W>,
+        input: Input<A>,
+        event: impl Fn(W::Action) -> Option<A> + 'static,
+    ) {
+        self.routes.add(widget, input, event);
+        self.widgets.push(widget.id());
+    }
+}
+
+impl Drop for RouteGroup {
+    fn drop(&mut self) {
+        let mut routes = self.routes.0.borrow_mut();
+        for widget in &self.widgets {
+            routes.remove(widget);
+        }
     }
 }

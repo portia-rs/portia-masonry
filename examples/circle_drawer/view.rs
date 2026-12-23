@@ -1,14 +1,14 @@
 //! The view: Undo and Redo over the drawing, and the popups over that.
 
 use masonry::app::RenderRoot;
-use masonry::core::{NewWidget, PropertySet, SubwindowId, Widget, WidgetId, WidgetTag};
+use masonry::core::{NewWidget, PropertySet, SubwindowId, Widget, WidgetTag};
 use masonry::kurbo::{self, Size};
 use masonry::layout::Length;
 use masonry::properties::types::{CrossAxisAlignment, MainAxisAlignment};
 use masonry::properties::{Background, BorderColor, BorderWidth, Padding};
 use masonry::theme::{ZYNC_500, ZYNC_800};
 use masonry::widgets::{Button, ButtonPress, Flex, Label, SizedBox, Slider, SliderMoved};
-use portia_masonry::{Routes, View};
+use portia_masonry::{RouteGroup, Routes, View};
 
 use crate::canvas::Canvas;
 use crate::drawing::{Circle, Inputs, LARGEST, Outputs, Point, Popup, SMALLEST};
@@ -62,8 +62,8 @@ pub fn view(view: &mut View, inputs: Inputs, outputs: Outputs) -> NewWidget<Flex
 struct Popups {
     inputs: Inputs,
     routes: Routes,
-    /// The layer, and the widgets in it that have routes.
-    open: Option<(SubwindowId, Vec<WidgetId>)>,
+    /// The layer, and the routes of the widgets in it.
+    open: Option<(SubwindowId, RouteGroup)>,
 }
 
 const MENU: Size = Size::new(150.0, 40.0);
@@ -71,54 +71,41 @@ const ADJUSTER: Size = Size::new(280.0, 110.0);
 
 impl Popups {
     fn show(&mut self, root: &mut RenderRoot, popup: Popup) {
-        if let Some((layer, routed)) = self.open.take() {
+        if let Some((layer, _routes)) = self.open.take() {
             root.remove_subwindow(layer);
-            for widget in routed {
-                self.routes.remove(widget);
-            }
         }
-        let (widget, routed, at, size) = match popup {
+        let mut routes = self.routes.group();
+        let (widget, at, size) = match popup {
             Popup::Closed => return,
-            Popup::Menu { at } => {
-                let (menu, routed) = self.menu();
-                (menu, routed, at, MENU)
-            }
-            Popup::Adjuster { at, circle } => {
-                let (adjuster, routed) = self.adjuster(circle);
-                (adjuster, routed, at, ADJUSTER)
-            }
+            Popup::Menu { at } => (self.menu(&mut routes), at, MENU),
+            Popup::Adjuster { at, circle } => (self.adjuster(&mut routes, circle), at, ADJUSTER),
         };
         let at = place(root, at, size);
         let layer = root.add_subwindow(SubwindowId::next(), framed(widget, size), at);
-        self.open = Some((layer, routed));
+        self.open = Some((layer, routes));
     }
 
-    fn menu(&self) -> (NewWidget<Flex>, Vec<WidgetId>) {
+    fn menu(&self, routes: &mut RouteGroup) -> NewWidget<Flex> {
         let adjust = NewWidget::new(Button::with_text("Adjust diameter…")).with_tag(ADJUST);
-        self.routes
-            .add(&adjust, self.inputs.adjust, |_: ButtonPress| Some(()));
-        let routed = vec![adjust.id()];
-        (NewWidget::new(Flex::column().with_fixed(adjust)), routed)
+        routes.add(&adjust, self.inputs.adjust, |_: ButtonPress| Some(()));
+        NewWidget::new(Flex::column().with_fixed(adjust))
     }
 
-    fn adjuster(&self, circle: Circle) -> (NewWidget<Flex>, Vec<WidgetId>) {
+    fn adjuster(&self, routes: &mut RouteGroup, circle: Circle) -> NewWidget<Flex> {
         let Point { x, y } = circle.center;
         let label = Label::new(format!("Diameter of the circle at {x:.0}, {y:.0}"));
         let slider = Slider::new(SMALLEST, LARGEST, circle.diameter);
         let slider = NewWidget::new(slider).with_tag(DIAMETER);
-        self.routes
-            .add(&slider, self.inputs.diameter, |moved: SliderMoved| {
-                Some(moved.value)
-            });
+        routes.add(&slider, self.inputs.diameter, |moved: SliderMoved| {
+            Some(moved.value)
+        });
         let close = NewWidget::new(Button::with_text("Close")).with_tag(CLOSE);
-        self.routes
-            .add(&close, self.inputs.close, |_: ButtonPress| Some(()));
-        let routed = vec![slider.id(), close.id()];
+        routes.add(&close, self.inputs.close, |_: ButtonPress| Some(()));
         let column = Flex::column()
             .with_fixed(NewWidget::new(label))
             .with_fixed(slider)
             .with_fixed(close);
-        (NewWidget::new(column), routed)
+        NewWidget::new(column)
     }
 }
 

@@ -12,7 +12,7 @@ use masonry::theme::default_property_set;
 use masonry::widgets::{Button, Flex, Label};
 use masonry_testing::{Record, Recorder, Recording, TestHarness};
 use portia::*;
-use portia_masonry::{App, Routes, View};
+use portia_masonry::{App, View};
 
 /// A runtime with one cell, the last number sent to its input.
 fn latest() -> (Runtime, Input<i32>, Cell<i32>) {
@@ -248,24 +248,25 @@ fn updates_to_the_tree_keep_their_place_among_updates_to_widgets() {
 const BUTTON: WidgetTag<Button> = WidgetTag::named("button");
 
 #[test]
-fn a_route_can_ignore_an_action_or_be_removed() {
+fn a_route_can_ignore_an_action_and_ends_with_its_group() {
     let accept = Rc::new(StdCell::new(false));
     let (runtime, input, number) = latest();
     let mut handles = None;
     let mut host = Host::new(runtime, |view| {
         let button = NewWidget::new(Button::with_text("Send")).with_tag(BUTTON);
         let accept = accept.clone();
-        view.route(&button, input, move |_| accept.get().then_some(7));
-        handles = Some((log(view, number), view.routes(), button.id()));
+        let mut group = view.routes().group();
+        group.add(&button, input, move |_| accept.get().then_some(7));
+        handles = Some((log(view, number), group));
         NewWidget::new(Flex::row().with_fixed(button))
     });
-    let (shown, routes, id): (Shown, Routes, _) = handles.unwrap();
+    let (shown, group) = handles.unwrap();
     host.click(BUTTON);
     assert!(shown.borrow().is_empty());
     accept.set(true);
     host.click(BUTTON);
     assert_eq!(*shown.borrow(), [7]);
-    routes.remove(id);
+    drop(group);
     host.click(BUTTON);
     assert_eq!(*shown.borrow(), [7]);
 }
